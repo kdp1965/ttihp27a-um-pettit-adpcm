@@ -66,6 +66,19 @@ shift register, launch and capture are the same clock edge through a two-level t
 the two paths; 0.05 ns on top covers what is left.  Setup has 22 ns of slack and keeps 0.25.
 The shuttle's flow reads the same src/config.json and SDC.
 
+### The shuttle's own flow and the precheck (2026-12-25)
+
+`tt/tt_tool.py --pdk ihp-sg13cmos5l --create-user-config --harden` (tt-support-tools main, the
+container's micro configuration; `make ttharden` in harden/) reproduced r3 to the digit: the
+same netlist, placement, router trail (262 ... 7 7 0) and signoff, hold +0.063 ns, 88.2%.  The
+precheck on its GDS passed every check (pin labels, the sg13cmos5l KLayout DRC, zero area,
+the micro tile's forbidden layers, pins, boundary, cell names, the netlist's syntax):
+`make precheck RUN=../runs/wokwi`.  The two traps: the precheck reads the PDK's name from the
+environment variable PDK (the default is sky130A), and wants the GDS in a submission-shaped
+directory (gds/, lef/, the netlist as gds/<top>.v) with an info.yaml above it; the tool's
+`python -m librelane` must find the nix shell's python first on the PATH and yowasp-yosys from
+the tools' venv after it.
+
 ## A smaller codec, measured (2026-12-25)
 
 harden/trials/tt_um_pettit_adpcm_n.v is the decoder with the codec's width N as a parameter
