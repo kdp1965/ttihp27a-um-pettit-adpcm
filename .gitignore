@@ -24,6 +24,5 @@ tt
 harden/*.log
 harden-*.log
 precheck-*.log
-local_build/
 harden/precheck_tmp/
 src/config_merged.json

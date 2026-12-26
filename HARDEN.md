@@ -79,6 +79,34 @@ directory (gds/, lef/, the netlist as gds/<top>.v) with an info.yaml above it; t
 `python -m librelane` must find the nix shell's python first on the PATH and yowasp-yosys from
 the tools' venv after it.
 
+### The shuttle's runner failed where r3 passed: the tile's usable area (2026-12-26)
+
+The first push's gds workflow (tt-gds-action@ttihp27a, LibreLane 3.1.0) failed in OpenROAD.CTS
+with DPL-0033: its global placement came out a little different from the local one (HPWL 2944
+vs 2926 um, two overflowed bins), and after the clock buffers, at 88.4%, the legalizer could
+not place one xnor2 (`_262_`) anywhere its Metal1 pins would not short to the power stripes'
+via metal ("Blocked layers check failed").  Eight local draws of r3's recipe through CTS
+(PL_TARGET_DENSITY_PCT 90 / 91 / 93 / 94, and 88 / 90 / 92 / 94 with PL_ROUTABILITY_DRIVEN
+off; harden/trials/trial_d*.json, trial_nr*.json) legalized in four and failed in four, with
+no pattern in the density or the routability mode.  r3 was a coin flip.
+
+Why it is so tight: no logic cell is ever placed in the 8 leftmost or the 8 rightmost site
+columns of any row, in r3's placement or the runner's.  Those columns are under the pairs of
+Metal2 power stripes (x 3.84-6.96 and 80.64-83.76 um) whose Via1 arrays to the Metal1 rails
+the legalizer keeps pins away from.  16 of 168 sites in each of the 16 rows, 464 um2, 9.5% of
+the core: the usable core is 4413 um2, and r3's 4302 um2 of cells fill 97.5% of it.  (The
+earlier statement that the whole core is placeable is about the DEF; the via metal is what
+takes the columns.)  A second fixed cost: the IHP liberty's `default_max_fanout : 8` makes
+the resizer buffer every net with more than 8 loads whatever MAX_FANOUT_CONSTRAINT says
+(the 13 buffers in 4 nets here; 18 in 11 nets in the MicroCPU).
+
+Decision (Ken): the shuttle gets the clean local build.  local_build/ holds r3's GDS, LEF and
+netlists, and the gds workflow publishes and prechecks them with the custom_gds action
+instead of hardening on the runner, as the gf180 MicroCPU's does.  A robust re-harden would
+need about 300 um2 less: a 3-bit sigma-delta instead of the 5-bit one (-276 um2, measured
+above; 8 effective PWM bits, still under the codec's own noise) is the lever if the RTL ever
+has to change.
+
 ## A smaller codec, measured (2026-12-25)
 
 harden/trials/tt_um_pettit_adpcm_n.v is the decoder with the codec's width N as a parameter

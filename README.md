@@ -28,6 +28,7 @@ repository) still encodes the 16-bit codec and needs a 12-bit mode before it can
 - The web player (source in the [sky130 repository](https://github.com/kdp1965/ttsky26e-um-pettit-adpcm/tree/main/web)), published at **https://kdp1965.github.io/uadpcm-player/**: drop a music file in the browser, it is converted and streamed to the board over Web Serial, or saved to and played from a QSPI Pmod's flash and PSRAM
 - [fpga/](fpga/): the design on the Tiny Tapeout FPGA breakout (iCE40UP5K), where it has been run
 - [harden/](harden/): the local LibreLane harden (`make harden TAG=r1`); [HARDEN.md](HARDEN.md) is its log
+- [local_build/](local_build/): the GDS, LEF and netlists of the clean local run r3, which the `gds` workflow publishes and prechecks (`custom_gds`): the shuttle runner's own re-harden legalizes in only half of its draws at this density ([HARDEN.md](HARDEN.md))
 
 ## Make and hear a stream
 
