@@ -152,3 +152,25 @@ floor is 10 bits, -60 dBFS.  A 12-bit codec is audibly noisier in quiet passages
 material at 28 dB SNR), which is Ken's objection to it; 14 bits would have been fine and does
 not fit.
 
+
+## The 16-bit codec on a tile with the Metal2 stripes in the margins (2026-12-26)
+
+Ken's idea, worked out in the MicroCPU repository's HARDEN.md ("The Metal2 power stripes in
+the margins"): the tile's Metal2 power stripe pairs are internal (the container feeds a micro
+tile through the Metal3 straps alone), so one stripe per die margin (VPWR at x 0.84-2.04, VGND
+at 83.88-85.08) with the rows and the Metal1 rails widened to x 0.48-85.92 and hard placement
+blockages keeping the cells inside the original core gives back the 16 site columns the pairs
+took: 4877 um2 placeable instead of 4413. Pending Uri's word that it is allowed. The recipe is
+`harden/trials/trial_margin16.json` through `make hardenpy` (`harden/flow.py` adds the blockage
+step; `odb_blockages.py`): the 16-bit codec of `trials/tt_um_pettit_adpcm_async.v`, AREA 0,
+density 94, `CTS_APPLY_NDR` none.
+
+| run | synthesized | after CTS (of 4877) | Metal2 / Metal3 at GRT | router | result |
+|---|---|---|---|---|---|
+| h2 (the old tile) | 4327 | 4436 after the fanout buffers, 100.5% of the usable 4413 | - | - | the legalizer did not converge |
+| ma1 (margin stripes) | 4235 | 4623, 94.8% | 44.3% / 37.5% | 86 119 85 6 0 | CLEAN at the first draw: route DRC 0, Magic 0, LVS 0, antenna 0, slew 0; hold +0.059 fast, +0.114 typ, +0.207 slow; setup +22.1 ns; precheck PASSED on its GDS; every cell between x 2.88 and 83.52 |
+
+The 16-bit decoder, which did not fit this tile as published, fits it with the stripes moved,
+with room (the 12-bit r3 sat at 97.5% of the old usable area and was a coin flip; this is
+94.8% of the new). Not gate-level simulated: the bench in test/ is the 12-bit codec's now; the
+16-bit bench is in the history (5a1358e) should the idea be allowed.
