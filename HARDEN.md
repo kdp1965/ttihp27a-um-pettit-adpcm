@@ -38,10 +38,52 @@ a 20 um2 flop) took it at 88% utilization, the gf180 one (8495 um2, a 63.7 um2 f
 Nothing in the recipe closes a 20% gap: the ties and the strategy were worth 1057 um2 together
 and the design is still 89% of the core before the flow adds anything.
 
-What would fit, for the record: a 12-bit codec (predictor and step registers of 12 bits, 8
-flops fewer, a 24-clock PWM period) with a 3-bit sigma-delta would synthesize near 3700 um2 and
-place at about 83% with the hold buffers, if the hold repair stays modest; it is a different
-codec, so the encoder, the web player, the model and the tests would all get a 12-bit variant.
 Or the design unchanged on a 1x1 tile (202.08 x 154.98 um, about 27K um2 of core), where it is
 16% of the area and the micro tile's whole question disappears; the MicroCPU would share such
 a tile with room to spare.
+
+## A smaller codec, measured (2026-12-25)
+
+harden/trials/tt_um_pettit_adpcm_n.v is the decoder with the codec's width N as a parameter
+(asynchronous reset as in the 4327 um2 variant; VERILOG_DEFINES ADPCM_N / ADPCM_SD in the
+trials/trial_n*.json overlays).  A pass is N clocks and the PWM period 2N; for N < 16 the ramp
+keeps the bit index in its low nibble and skips the values N..15, and the pulse compares a
+linear position i + N*half with the duty.  Checked with Icarus against the codec's reference
+decoder at N = 16, 14 and 12 (3000 encoded samples: predictor and step equal after every one,
+9000 PWM periods of 2N clocks with the right pulse widths), and the N = 16 build passes the
+clock-exact cocotb bench unchanged.  Synthesis, AREA 0:
+
+| codec | sigma-delta | flops | um2 | of the 4877 core |
+|---|---|---|---|---|
+| 16-bit (tt_um_pettit_adpcm_async.v) | 5 | 58 | 4327 | 88.7% |
+| 16-bit, the parameterized file | 5 | 58 | 4238 | 86.9% |
+| 14-bit | 5 | 54 | 4231 | 86.8% |
+| 12-bit | 5 | 50 | 3941 | 80.8% |
+| 16-bit | 3 | 56 | 3995 | 81.9% |
+| 14-bit | 3 | 52 | 3982 | 81.7% |
+| 12-bit | 3 | 48 | 3665 | 75.1% |
+
+(The two 16-bit lines are the same logic written two ways: ABC's AREA 0 result moves 2% with
+the expression.)  A 14-bit codec saves nothing: its four flops (196 um2) are paid back by the
+counter, which stops being free when a pass is not 16 clocks (the ramp's jump, the position
+adder, the tap's limit: 24 more cells, +190 um2 of logic).  Only 12 bits saves, 300 um2 with
+the 5-bit sigma-delta and 570 with a 3-bit one, and 4231 (14-bit) is within 2% of the 4327
+that did not legalize.  So the micro tile takes a 12-bit codec or nothing.
+
+The codec at 16, 14 and 12 bits (tools/uadpcm.py with its width changed, 5 s of the SpaceLove
+clip at 31250 Hz, SNR against the input; IMA ADPCM 36.9 dB at 0 dB):
+
+| input level | 16-bit | 14-bit | 12-bit |
+|---|---|---|---|
+| 0 dB (peak -4 dBFS) | 39.5 | 39.6 | 39.4 |
+| -20 dB | 39.6 | 37.4 | 28.4 |
+| -40 dB | 32.4 | 20.6 | 9.5 |
+
+At full level the width does not matter (the quantization noise is the step's), at low level
+it does: the step cannot fall below 15 LSB (step - step >> 4 is step for step < 16), so the
+smallest change the decoder can make is about 2 LSB of the codec's width.  After a tone stops
+the decoded output idles at -93 dBFS (16-bit), -77 (14-bit), -65 (12-bit); the PWM output's own
+floor is 10 bits, -60 dBFS.  A 12-bit codec is audibly noisier in quiet passages (-20 dB
+material at 28 dB SNR), which is Ken's objection to it; 14 bits would have been fine and does
+not fit.
+

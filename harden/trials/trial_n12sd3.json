@@ -1,0 +1,1 @@
+{"SYNTH_STRATEGY": "AREA 0", "VERILOG_FILES": ["dir::trials/tt_um_pettit_adpcm_n.v"], "VERILOG_DEFINES": ["ADPCM_N=12", "ADPCM_SD=3"]}
