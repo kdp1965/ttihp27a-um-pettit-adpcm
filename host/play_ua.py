@@ -13,7 +13,7 @@ demo boards have ui_in[0..3] on GPIO 9..12 and ui_in[4] on GPIO 17.
     from ttboard.demoboard import DemoBoard
     DemoboardDetect.probe(); tt = DemoBoard()
     tt.shuttle.tt_um_pettit_adpcm.enable()
-    tt.clock_project_PWM(32_000_000)      # the PWM is clock / 32: 1 MHz
+    tt.clock_project_PWM(32_000_000)      # the PWM is clock / 24: 1.33 MHz
     tt.reset_project(True); tt.reset_project(False)
     import play_ua
     play_ua.play("/clip.ua")

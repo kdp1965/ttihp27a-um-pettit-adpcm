@@ -2,14 +2,17 @@
 
 # Micro ADPCM: a streaming audio decoder in a Tiny Tapeout micro tile
 
-The host streams 4-bit ADPCM codes, one a sample; the chip decodes them to 16 bits with a
-bit-serial datapath (one full adder) and plays them as 1 MHz sigma-delta dithered PWM. 58
+The host streams 4-bit ADPCM codes, one a sample; the chip decodes them to 12 bits with a
+bit-serial datapath (one full adder) and plays them as 1.33 MHz sigma-delta dithered PWM. 50
 flip-flops in the experimental IHP SG13CMOS5L **micro tile** (86.40 x 68.04 um; `tiles: "micro"`).
 
 This is the IHP port (ttihp27a) of the [sky130 Micro ADPCM](https://github.com/kdp1965/ttsky26e-um-pettit-adpcm)
-(ttsky26e) and its [gf180mcu port](https://github.com/kdp1965/ttgf26e-um-pettit-adpcm) (ttgf26e): the same
-Verilog, pins and tests, hardened for a third process. The web player's source is in the sky130
-repository.
+(ttsky26e) and its [gf180mcu port](https://github.com/kdp1965/ttgf26e-um-pettit-adpcm) (ttgf26e), with one
+change: the codec is 12 bits wide instead of 16, because this micro tile (4877 um2 of core, a
+49 um2 flop) has room for 50 flops, not 58 ([HARDEN.md](HARDEN.md) has the measurements). The
+pins, the host protocol and the `.ua` file format are the same, but the streams are not
+interchangeable: `tools/` here encodes for this chip. The web player (source in the sky130
+repository) still encodes the 16-bit codec and needs a 12-bit mode before it can play on this chip.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/block_diagram_dark.png">
@@ -37,7 +40,8 @@ python3 tools/uadpcm.py decode song.ua check.wav                            # ex
 `audio2ua.py` decodes the file (macOS `afconvert`, or `ffmpeg`), mixes it to mono, trims
 silence, raises the level under a look-ahead limiter, fades the ends, resamples to 31250 Hz and
 encodes; [tools/README.md](tools/README.md) has every step and option, and the `.ua` file
-format (a 12-byte header, then the 4-bit codes two to a byte).
+format (a 12-byte header, then the 4-bit codes two to a byte). The streams are for this chip's
+12-bit codec; the sky130 and gf180 chips need the 16-bit streams of their own repositories.
 
 ## Simulation
 
@@ -50,29 +54,23 @@ PERIOD=1024 SAMPLES=400 make      # at the real 31250 Hz strobe rate
 
 ## On the FPGA breakout
 
-The design runs on the Tiny Tapeout FPGA breakout (RP2350 + iCE40UP5K) today, with the web
-player at **https://kdp1965.github.io/uadpcm-player/** (Chrome or Edge):
-
-1. Audio Pmod on the output (`uo`) port; optionally a Tiny Tapeout QSPI Pmod on the
-   bidirectional (`uio`) port.
-2. Connect the breakout by USB, open the page, press *Connect* and choose the board's port. The
-   page uploads this design's bitstream if the board does not have it (it asks before
-   replacing a running design).
-3. Click a ready-made song or drop a music file, and press *Play on chip*. With the QSPI Pmod,
-   *Save to board* stores songs in its flash or PSRAM for the board to play on its own.
-
-The bitstream comes from the `fpga` GitHub action (the `fpga_bitstream` artifact) or from a
-local build, and the command-line players still work:
+The design runs on the Tiny Tapeout FPGA breakout (RP2350 + iCE40UP5K): audio Pmod on the
+output (`uo`) port, the bitstream from the `fpga` GitHub action (the `fpga_bitstream` artifact)
+or from a local build, and the command-line players with streams made by `tools/audio2ua.py`.
+The web player at **https://kdp1965.github.io/uadpcm-player/** drives the 16-bit sky130 and
+gf180 designs; it needs a 12-bit mode for this one.
 
 ```sh
 cd fpga && make && make upload PORT=/dev/cu.usbmodemXXXX     # OSS CAD Suite and mpremote on the PATH
 python3 host/stream_ua.py song.ua /dev/cu.usbmodemXXXX       # stream a file from the computer
 ```
 
-Checked on 2026-11-25 with a logic analyser on `uo_out`: 116,518 consecutive samples of a
-streamed song, the duty after every code equal to the reference decoder's, a code every 32.00 us
-with no gap between blocks; the same for about 87,000 samples played from the Pmod's flash and
-from its PSRAM, and across a pause.
+The 16-bit design was checked on 2026-11-25 with a logic analyser on `uo_out`: 116,518
+consecutive samples of a streamed song, the duty after every code equal to the reference
+decoder's, a code every 32.00 us with no gap between blocks; the same for about 87,000 samples
+played from the Pmod's flash and from its PSRAM, and across a pause. The 12-bit design has so far
+been checked in simulation (the cocotb bench, every clock against the model); the web player's
+bitstream upload and songs are the 16-bit design's.
 
 ## Hardening locally
 

@@ -21,8 +21,8 @@ anti-aliasing filter -> uADPCM encode (uadpcm.py) -> decode again with the
 reference decoder and report the signal-to-noise ratio.
 
 Why the level matters: the chip's output is a 10-bit PWM whose noise floor
-is fixed relative to full scale, so every dB of level is a dB of
-signal-to-noise.  --autoboost finds the gain that leaves a few percent of
+is fixed relative to full scale, and the 12-bit codec's step cannot fall
+below 15, so every dB of level is a dB of signal-to-noise.  --autoboost finds the gain that leaves a few percent of
 the samples above the limiter's ceiling and lets the limiter hold those.
 
 Needs numpy and scipy (pip install -r requirements.txt); mido as well for
@@ -42,7 +42,7 @@ import scipy.signal as sig
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import uadpcm  # noqa: E402
 
-DEFAULT_RATE = 31250          # 32 MHz / 1024: one sample every 32 PWM periods
+DEFAULT_RATE = 31250          # 32 MHz / 1024: one sample every 42.7 PWM periods of 24 clocks
 
 
 def decode_to_wav(src, dst_wav):
@@ -247,21 +247,22 @@ def main():
     g = gcd(args.rate, in_rate)
     pcm = sig.resample_poly(audio, args.rate // g, in_rate // g)
     pcm = np.concatenate([pcm, np.zeros(int(args.tail * args.rate))])
-    target = np.clip(np.round(pcm * 32767.0), -32768, 32767).astype(np.int64) + 32768
+    pcm16 = np.clip(np.round(pcm * 32767.0), -32768, 32767).astype(np.int64)
+    target = [uadpcm.to_codec(int(v)) for v in pcm16]      # the codec's 12-bit scale
     print("%.2f s of audio -> %d samples at %d Hz; encoding ..." % (len(audio) / in_rate, len(target), args.rate))
 
-    codes = uadpcm.encode(target.tolist())
-    got = np.array(uadpcm.decode(codes), dtype=np.float64)
-    ref = target.astype(np.float64)
+    codes = uadpcm.encode(target)
+    got = np.array([uadpcm.from_codec(v) for v in uadpcm.decode(codes)], dtype=np.float64)
+    ref = pcm16.astype(np.float64)
     noise = float(np.mean((got - ref) ** 2))
-    snr = 10.0 * np.log10(np.mean((ref - 32768.0) ** 2) / noise) if noise else float("inf")
+    snr = 10.0 * np.log10(np.mean(ref ** 2) / noise) if noise else float("inf")
 
     out = args.output or os.path.splitext(args.input)[0] + ".ua"
     uadpcm.write_ua(out, codes, args.rate)
     print("wrote %s: %d bytes (%.0f KiB), %.1f s, SNR %.1f dB"
           % (out, os.path.getsize(out), os.path.getsize(out) / 1024, len(codes) / args.rate, snr))
     if args.wav:
-        uadpcm.write_wav(args.wav, args.rate, [int(v) - 32768 for v in got])
+        uadpcm.write_wav(args.wav, args.rate, [int(v) for v in got])
         print("wrote %s: what the chip will play" % args.wav)
 
 

@@ -5,19 +5,25 @@ decoder and the .ua stream file.  No dependencies.  (audio2ua.py is the
 front end that takes mp3 / m4a / wma / MIDI and prepares the audio; this
 file is the codec itself.)
 
-uADPCM is a 4-bit adaptive differential PCM: every code moves a 16-bit
-predictor by a multiple of a step size, and the step size follows the codes,
-growing after large ones and shrinking after small ones.  Both updates are
-shifts and adds of the step, so a bit-serial datapath does them with one
-full adder.  16-bit unsigned predictor (reset 0x8000), 16-bit step (reset
-16), code {sign, m[2:0]}:
+uADPCM is a 4-bit adaptive differential PCM: every code moves a predictor
+by a multiple of a step size, and the step size follows the codes, growing
+after large ones and shrinking after small ones.  Both updates are shifts
+and adds of the step, so a bit-serial datapath does them with one full
+adder.  This is the 12-BIT version for the IHP sg13cmos5l micro tile
+(ttihp27a); the sky130 and gf180 chips decode the 16-bit version, and the
+streams are not interchangeable.  12-bit unsigned predictor (reset 0x600),
+12-bit step (reset 16), code {sign, m[2:0]}:
 
     pred -/+= step>>3 + (m2 ? step : 0) + (m1 ? step>>1 : 0) + (m0 ? step>>2 : 0)
     step  = m2 ? step + (step >> (3 - m[1:0]))       x 1.125, 1.25, 1.5, 2
                : step - (step >> 4)                  x 0.94; stops at 15 by itself
 
-The decoder has no clamps: the ENCODER never emits a code that would take
-the predictor outside 0..65535 or the step past 65535.
+The chip plays the predictor's top 5 bits as the duty of a 24-clock PWM
+period, which saturates at 23 of 24, so the codec's range is 0..0xBFF
+centred on 0x600 (the 50% duty, which is also what the pin does in reset):
+a signed 16-bit sample s is 0x600 + 3*s/64 (to_codec / from_codec).  The
+decoder has no clamps: the ENCODER never emits a code that would take the
+predictor outside 0..0xBFF or the step past 0xFFF.
 
     uadpcm.py encode IN.wav OUT.ua [--seconds S] [--start S] [--gain G]
         IN.wav: 16-bit PCM, first channel, at the rate it is to play at
@@ -31,8 +37,19 @@ import struct
 import sys
 import wave
 
-MASK = 0xFFFF
-PRED0, STEP0 = 0x8000, 16
+MASK = 0xFFF                  # the predictor's and the step's width
+PRED0, STEP0 = 0x600, 16      # after reset
+HI = 0xBFF                    # the predictor's range: 0..HI, PRED0 in the middle
+
+
+def to_codec(s16):
+    """A signed 16-bit sample on the codec's scale: PRED0 + 3/64 of it, 0..HI."""
+    return max(0, min(HI, PRED0 + (3 * s16 >> 6)))
+
+
+def from_codec(u):
+    """A codec sample back to signed 16 bits."""
+    return max(-32768, min(32767, ((u - PRED0) << 6) // 3))
 
 
 def delta_of(step, m):
@@ -40,14 +57,14 @@ def delta_of(step, m):
 
 
 def next_step(step, m):
-    """The step after magnitude m; may exceed 16 bits (the encoder refuses those)."""
+    """The step after magnitude m; may exceed 12 bits (the encoder refuses those)."""
     if not m & 4:
         return step - (step >> 4)
     return step + (step >> (3 - (m & 3)))
 
 
 def decode(codes, pred=PRED0, step=STEP0):
-    """Codes (0..15) to unsigned 16-bit samples, exactly as the chip (wrapping)."""
+    """Codes (0..15) to unsigned 12-bit samples, exactly as the chip (wrapping)."""
     out = []
     for c in codes:
         d = delta_of(step, c & 7)
@@ -58,8 +75,8 @@ def decode(codes, pred=PRED0, step=STEP0):
 
 
 def encode(samples, pred=PRED0, step=STEP0):
-    """Unsigned 16-bit samples to codes: the code whose result is nearest,
-    among those that keep the predictor and the step in range."""
+    """Codec-scale samples (to_codec) to codes: the code whose result is nearest,
+    among those that keep the predictor in 0..HI and the step in 12 bits."""
     codes = []
     for s in samples:
         best = None
@@ -70,7 +87,7 @@ def encode(samples, pred=PRED0, step=STEP0):
             d = delta_of(step, m)
             for sign in (0, 8):
                 p = pred - d if sign else pred + d
-                if 0 <= p <= MASK:
+                if 0 <= p <= HI:
                     e = abs(p - s)
                     if best is None or e < best[0]:
                         best = (e, sign | m, p, ns)
@@ -162,21 +179,20 @@ def main():
     cmd = sys.argv[1]
     if cmd == "decode":
         rate, codes = read_ua(sys.argv[2])
-        write_wav(sys.argv[3], rate, [p - 32768 for p in decode(codes)])
+        write_wav(sys.argv[3], rate, [from_codec(p) for p in decode(codes)])
         print("%s: %d samples at %d Hz" % (sys.argv[3], len(codes), rate))
         return
     rate, pcm = read_audio(sys.argv[2], _opt("--start", 0.0), _opt("--seconds"))
     gain = _opt("--gain", 1.0)
-    target = [max(0, min(MASK, int(round(s * gain)) + 32768)) for s in pcm]
-    codes = encode(target)
-    got = decode(codes)
+    ref = [max(-32768, min(32767, int(round(s * gain)))) for s in pcm]
+    codes = encode([to_codec(s) for s in ref])
+    got = [from_codec(p) for p in decode(codes)]
     if cmd == "encode":
         write_ua(sys.argv[3], codes, rate)
         print("%s: %d samples at %d Hz (%.1f s), SNR %.1f dB" % (sys.argv[3], len(codes), rate, len(codes) / rate,
-                                                                  snr_db([t - 32768 for t in target], [g - 32768 for g in got])))
+                                                                  snr_db(ref, got)))
     elif cmd == "snr":
-        ref = [t - 32768 for t in target]
-        print("uADPCM %.1f dB, IMA %.1f dB over %d samples" % (snr_db(ref, [g - 32768 for g in got]),
+        print("uADPCM %.1f dB, IMA %.1f dB over %d samples" % (snr_db(ref, got),
                                                               snr_db(ref, ima_roundtrip(ref)), len(ref)))
     else:
         sys.exit(__doc__)

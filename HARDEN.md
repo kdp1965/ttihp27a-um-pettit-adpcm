@@ -2,7 +2,8 @@
 
 Local LibreLane 3.1 runs (`harden/`, IHP-Open-PDK ihp-sg13cmos5l, the version LibreLane pins) of
 tt_um_pettit_adpcm on the ttihp27a micro tile. The design is the sky130 / gf180mcu Micro ADPCM
-unchanged; the recipe is `src/config.json`.
+with a 12-bit codec (the sections below say why); the recipe is `src/config.json` and
+`src/tt_um_pettit_adpcm.sdc`.
 
 ## The tile (2026-12-25)
 
@@ -41,6 +42,29 @@ and the design is still 89% of the core before the flow adds anything.
 Or the design unchanged on a 1x1 tile (202.08 x 154.98 um, about 27K um2 of core), where it is
 16% of the area and the micro tile's whole question disappears; the MicroCPU would share such
 a tile with room to spare.
+
+## The 12-bit design hardened (2026-12-25)
+
+Ken chose the 12-bit codec (14 bits would have sounded the same and saved nothing).  The design
+is now src/tt_um_pettit_adpcm.v with 12-bit registers, a 12-clock pass, a 24-clock PWM period
+(1.33 MHz at 32 MHz) and the range 0..0xBFF around 0x600 (a 5-bit duty saturates at 23 of 24;
+0x600 is duty 12, the 50% that the pin also shows in reset); tools/uadpcm.py, test/model.py and
+test/test.py are the 12-bit codec, the datasheet and the READMEs say so, and the streams are no
+longer those of the sky130 and gf180 chips.  The bench passes (3000 samples, 388,096 clocks, 0
+mismatches, the PWM's 768-clock high time equal to the top 10 bits).  Synthesis 3972 um2, 50
+flops (211 cells, one tiehi).
+
+| run | change | result |
+|---|---|---|
+| r1 | the design as is (clock uncertainty 0.25 ns) | 83.2% after placement, 86.6% after the 9 clock buffers, then the post-CTS hold repair inserted 62 dlygate4sd3 (900 um2): 107.3%, DPL-0038. The hold "skew" of 0.31 ns was 0.25 of uncertainty, 0.03 of CRPR and 0.03 of real skew; 23 shift-register neighbours at -0.08 ns worst (typical), 47 at -0.11 (fast) |
+| r2 | CLOCK_UNCERTAINTY_CONSTRAINT 0.1 | no hold violation at typical (+0.07); the repair still found 20 endpoints under its 0.04 margin at the fast corner and inserted 20 dlygates: 93.3%, DPL-0033 |
+| r3 | src/tt_um_pettit_adpcm.sdc (base.sdc with `set_clock_uncertainty -hold 0.05`, setup 0.25 as before) as PNR_SDC_FILE and SIGNOFF_SDC_FILE; EXTRA_EXCLUDED_CELLS the three dlygates | CLEAN: 84.9% after placement (13 fanout buffers in 4 nets), 88.2% after CTS, no hold buffer; router 262 301 324 151 91 70 63 32 30 30 7 7 0 (13 iterations); route DRC 0, Magic DRC 0, LVS 0, antenna 0, slew 0; hold +0.063 fast / +0.120 typ / +0.216 slow; setup +21.9 ns at slow; 4302 um2 of standard cells, wire 8663 um; the gate-level bench passes on final/nl (0 mismatches) |
+
+Why the hold uncertainty: 0.25 ns is LibreLane's one number for setup and hold.  For hold on a
+shift register, launch and capture are the same clock edge through a two-level tree inside an
+86 um tile, the analysis has the tree's real skew (0.03 ns) and the 5% derates already separate
+the two paths; 0.05 ns on top covers what is left.  Setup has 22 ns of slack and keeps 0.25.
+The shuttle's flow reads the same src/config.json and SDC.
 
 ## A smaller codec, measured (2026-12-25)
 

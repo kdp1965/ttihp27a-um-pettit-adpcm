@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Cycle-exact model of tt_um_pettit_adpcm: step(ui) is one rising clock
-edge with rst_n high (after a reset of 16 clocks or more) and returns the
-uo_out the chip shows after it.  value() is the predictor as a number, valid
+"""Cycle-exact model of tt_um_pettit_adpcm (the 12-bit codec): step(ui) is
+one rising clock edge with rst_n high (after a reset) and returns the uo_out
+the chip shows after it.  value() is the predictor as a number, valid
 whenever the bit counter is 0."""
 
-SD = 5
+N, SD = 12, 5
 
 
 class Model:
     def __init__(self):
         self.ramp = 0
-        self.sync = 0
+        self.sync = 7           # no strobe edge until it has been low
         self.pend = 0
-        self.pred = 0           # shifted full of zeros by the reset
+        self.pred = 0           # cleared by the reset; the init pass loads 0x600 and 16
         self.step = 0
         self.phase = 0
         self.init = 1
         self.cy = 0
-        self.duty = 16          # mid-scale, set by the reset
+        self.duty = 12          # mid-scale, 12 of 24, set by the reset
         self.acc = self.extra = 0
         self.pwm = None
 
@@ -26,13 +26,14 @@ class Model:
 
     def step_clock(self, ui):
         sgn, m, strobe = ui >> 3 & 1, ui & 7, ui >> 4 & 1
-        i = self.ramp & 15
-        last, first = i == 15, i == 0
+        i, half = self.ramp & 15, self.ramp >> 4 & 1
+        last, first = i == N - 1, i == 0
+        pos = i + N * half
         rise = (self.sync >> 1 & 1) and not (self.sync >> 2 & 1)
         phase = self.phase
         k, en, sub = {1: (3, 1, sgn), 2: (0, m >> 2 & 1, sgn), 3: (1, m >> 1 & 1, sgn), 4: (2, m & 1, sgn),
                       5: ((~m & 3) if m & 4 else 4, 1, 0 if m & 4 else 1)}.get(phase, (0, 0, 0))
-        tap = (self.step >> k & 1) if i + k < 16 else 0
+        tap = (self.step >> k & 1) if i + k < N else 0
         to_pred, to_step = 1 <= phase <= 4, phase == 5
         a = (self.step if to_step else self.pred) & 1
         b = en & (tap ^ sub)
@@ -42,16 +43,16 @@ class Model:
 
         zero = self.ramp == 0
         load = zero and not self.init
-        pwm = 0 if zero else int(self.ramp <= self.duty + self.extra)
+        pwm = 0 if zero else int(pos <= self.duty + self.extra)
         if load:
-            t = self.acc + (self.pred >> (11 - SD) & ((1 << SD) - 1))
+            t = self.acc + (self.pred >> (N - 5 - SD) & ((1 << SD) - 1))
             self.extra, self.acc = t >> SD, t & ((1 << SD) - 1)
-            self.duty = self.pred >> 11
+            self.duty = self.pred >> (N - 5)
 
-        pin = (1 if last else 0) if self.init else (s if to_pred else self.pred & 1)
+        pin = (1 if i in (10, 9) else 0) if self.init else (s if to_pred else self.pred & 1)
         sin = (1 if i == 4 else 0) if self.init else (s if to_step else self.step & 1)
-        self.pred = pin << 15 | self.pred >> 1
-        self.step = sin << 15 | self.step >> 1
+        self.pred = pin << (N - 1) | self.pred >> 1
+        self.step = sin << (N - 1) | self.step >> 1
         if rise:
             self.pend = 1
         if last:
@@ -65,7 +66,7 @@ class Model:
             else:
                 self.phase = 0 if phase == 5 else phase + 1
             self.init = 0
-        self.ramp = (self.ramp + 1) & 31
+        self.ramp = (half ^ 1) << 4 if last else self.ramp + 1
         self.sync = (self.sync << 1 | strobe) & 7
         self.cy = cout
         self.pwm = pwm

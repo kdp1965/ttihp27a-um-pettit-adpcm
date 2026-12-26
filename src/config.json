@@ -23,6 +23,11 @@
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
   "//": "31: the clock is 32 MHz (31.25 ns), 32 clocks to a 1 MHz PWM period.",
   "CLOCK_PERIOD": 31,
+  "//SDC": "base.sdc with the hold uncertainty at 0.05 ns instead of the 0.25 that is right for setup: at 0.25 the post-CTS hold repair put 62 delay cells (900 um2) into the 4877 um2 core (HARDEN.md r1), at 0.1 still 20 (r2)",
+  "PNR_SDC_FILE": "dir::tt_um_pettit_adpcm.sdc",
+  "SIGNOFF_SDC_FILE": "dir::tt_um_pettit_adpcm.sdc",
+  "//EXTRA_EXCLUDED_CELLS": "no delay cells: a hold fix of a few tens of ps is one 7.3 um2 buf_1, not a 14.5-16.3 um2 dlygate",
+  "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_dlygate4sd1_1", "sg13cmos5l_dlygate4sd2_1", "sg13cmos5l_dlygate4sd3_1"],
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "//": "0.04 / 0.03 as on the sky130 and gf180 micro tiles: every hold buffer the margin buys is area the tile does not have, and a shift register is all hold paths.",
