@@ -20,6 +20,8 @@ jobs:
       # Publish the locally hardened views in local_build/ instead of running
       # LibreLane on the runner: the micro tile's usable core is 97% full and
       # the runner's placement legalized in half of the draws (HARDEN.md).
+      # The netlist is the unpowered one (final/nl), as the tool publishes for
+      # IHP: the gate-level test compiles the cell models without power pins.
       # local_build/ is the clean local run r3 (LibreLane 3.1.0rc1, the PDK
       # version below); `make -C harden promote RUN=runs/<tag>` refreshes it.
       - name: Create and publish the GDS artifact
@@ -29,7 +31,7 @@ jobs:
           top_module: ${{ steps.top_module.outputs.TOP_MODULE }}
           gds_path: local_build/gds/${{ steps.top_module.outputs.TOP_MODULE }}.gds
           lef_path: local_build/lef/${{ steps.top_module.outputs.TOP_MODULE }}.lef
-          verilog_path: local_build/pnl/${{ steps.top_module.outputs.TOP_MODULE }}.pnl.v
+          verilog_path: local_build/nl/${{ steps.top_module.outputs.TOP_MODULE }}.nl.v
 
   precheck:
     needs: gds
