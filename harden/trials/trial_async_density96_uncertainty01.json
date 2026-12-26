@@ -1,0 +1,1 @@
+{"SYNTH_STRATEGY": "AREA 0", "VERILOG_FILES": ["dir::tt_um_pettit_adpcm_async.v"], "PL_TARGET_DENSITY_PCT": 96, "CLOCK_UNCERTAINTY_CONSTRAINT": 0.1}
