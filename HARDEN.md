@@ -232,5 +232,9 @@ site, the rightmost ending at 83.52): no cell area given up. The netlists are by
 ma1p's, so the gate-level bench's 0 mismatches hold. Both precheck PASSED and both pass
 `check_micro_tile` (the Metal3 pins are the template's; the Metal2 stripes are not compared).
 The pair feeds every rail from both ends again, as the template tile does, and halves the
-(already negligible) IR drop; its real gain is two via clusters per rail instead of one. Not
-promoted: Ken's call between ma1p, ma1b and ma1c.
+(already negligible) IR drop; its real gain is two via clusters per rail instead of one.
+
+PROMOTED (Ken, 2026-12-26: "Promote the 1.2 um pair local hardens as the submission candidates and
+push"): `make promote RUN=runs/ma1c`; local_build/ is ma1c, the netlist byte-identical to ma1p's
+(the gate-level bench's 0 mismatches hold), the GDS and LEF with the 1.2 um stripe pair in each
+margin; precheck passed, `check_micro_tile` OK on local_build itself; pushed.

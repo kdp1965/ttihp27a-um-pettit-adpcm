@@ -24,7 +24,7 @@ jobs:
       # shuttle's own flow does not know.  The netlist is the unpowered one
       # (final/nl), as the tool publishes for IHP: the gate-level test compiles
       # the cell models without power pins.  local_build/ is the clean local
-      # run ma1p (LibreLane 3.1.0rc1, the PDK version below);
+      # run ma1c (LibreLane 3.1.0rc1, the PDK version below);
       # `make -C harden promote RUN=runs/<tag>` refreshes it.
       - name: Create and publish the GDS artifact
         uses: TinyTapeout/tt-gds-action/custom_gds@ttihp27a

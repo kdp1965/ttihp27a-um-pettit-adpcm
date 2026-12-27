@@ -25,7 +25,7 @@ repository.
 - The web player (source in the [sky130 repository](https://github.com/kdp1965/ttsky26e-um-pettit-adpcm/tree/main/web)), published at **https://kdp1965.github.io/uadpcm-player/**: drop a music file in the browser, it is converted and streamed to the board over Web Serial, or saved to and played from a QSPI Pmod's flash and PSRAM
 - [fpga/](fpga/): the design on the Tiny Tapeout FPGA breakout (iCE40UP5K), where it has been run
 - [harden/](harden/): the local LibreLane harden (`make harden TAG=r1`); [HARDEN.md](HARDEN.md) is its log
-- [local_build/](local_build/): the GDS, LEF and netlists of the clean local run ma1p, which the `gds` workflow publishes and prechecks (`custom_gds`) and which passes the shuttle's own micro tile container check: the 16-bit decoder fits this tile only with its Metal2 power stripes moved into the die margins (`make hardenpy TAG=ma1p OVERLAY=trials/trial_margin16.json`; [HARDEN.md](HARDEN.md)), a layout the shuttle's own flow does not produce and that is pending Tiny Tapeout's word
+- [local_build/](local_build/): the GDS, LEF and netlists of the clean local run ma1c, which the `gds` workflow publishes and prechecks (`custom_gds`) and which passes the shuttle's own micro tile container check: the 16-bit decoder fits this tile only with its Metal2 power stripes moved into the die margins, a VPWR and a VGND stripe in each (`make hardenpy TAG=ma1c OVERLAY=trials/trial_margin16c.json`; [HARDEN.md](HARDEN.md)), a layout the shuttle's own flow does not produce and that is pending Tiny Tapeout's word
 
 ## Make and hear a stream
 
@@ -81,6 +81,6 @@ from its PSRAM, and across a pause.
 cd harden
 make harden TAG=r1         # runs/r1/final/{gds,lef,nl,pnl,...}; python3 metrics.py runs/r1
 make synth TAG=s1          # synthesis only (seconds): the area
-make hardenpy TAG=ma1p OVERLAY=trials/trial_margin16.json   # the margin-stripe tile (flow.py): the published build
-make promote RUN=runs/ma1p  # -> ../local_build/
+make hardenpy TAG=ma1c OVERLAY=trials/trial_margin16c.json  # the margin-stripe tile, a stripe pair per margin (flow.py): the published build
+make promote RUN=runs/ma1c  # -> ../local_build/
 ```
