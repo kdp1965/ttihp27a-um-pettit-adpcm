@@ -204,3 +204,9 @@ XOR 0 on all 17 layers, netlist byte-identical, 4623 um2, 6428 um of wire, hold 
 +22.1 ns, every signoff count 0), its precheck passed and `check_micro_tile` says OK.
 local_build still holds ma1, whose LEF the shuttle would refuse; replacing it with ma1p waits
 for Ken's word.
+
+PROMOTED (Ken, 2026-12-26: "promote mc2p and ma1p as the local builds"): `make promote
+RUN=runs/ma1p`; local_build/ is ma1p, the ma1 layout (GDS XOR 0, netlist byte-identical, so the
+gate-level bench's 0 mismatches hold) with the LEF whose Metal3 power pins are the template's
+straps and whose strap ends are obstructions; precheck passed, `check_micro_tile` OK on
+local_build itself. Still pending Uri's word on the margins; not pushed.
