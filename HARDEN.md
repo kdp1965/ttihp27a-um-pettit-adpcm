@@ -209,4 +209,28 @@ PROMOTED (Ken, 2026-12-26: "promote mc2p and ma1p as the local builds"): `make p
 RUN=runs/ma1p`; local_build/ is ma1p, the ma1 layout (GDS XOR 0, netlist byte-identical, so the
 gate-level bench's 0 mismatches hold) with the LEF whose Metal3 power pins are the template's
 straps and whose strap ends are obstructions; precheck passed, `check_micro_tile` OK on
-local_build itself. Still pending Uri's word on the margins; not pushed.
+local_build itself. Pushed to GitHub main on Ken's word the same evening (87ffb29; the gds, test,
+fpga and docs workflows all green). Still pending Uri's word on the margins.
+
+## A stripe pair in each margin (2026-12-26)
+
+Ken, looking at the GDS: both nets would fit in each 2.88 um margin without giving up any cell
+area. They do. pdngen's Via1 patch on Metal1 is centred on the stripe and no wider than it
+(1.11 um for a 1.2 um stripe, the rail's 0.44 um tall), so the 8 columns lost under the
+template's pairs were simply the sites the two stripes overlap; a pair whose inner stripe ends
+at the row edge x 2.88 touches no site. Two geometries, both on ma1's recipe (density 94,
+`CTS_APPLY_NDR` none, the LEF pin trim), the keepout unchanged:
+
+| run | stripes | Via1 cuts a crossing | wire | router | IR drop worst / avg | result |
+|---|---|---|---|---|---|---|
+| ma1p (one stripe per margin) | VPWR 0.84-2.04, VGND 83.88-85.08 | 3, one end | 6428 | 86 119 85 6 0 | 209 / 118 uV | clean |
+| ma1b (`trials/trial_margin16b.json`) | 1.0 um at 0.24: VPWR 0.28-1.28 + VGND 1.52-2.52 left, VPWR 83.66-84.66 + VGND 84.90-85.90 right | 2, both ends | 6410 | 87 109 94 45 15 15 0 | 112 / 79 uV | CLEAN: every signoff count 0; hold +0.059; setup +22.2 ns |
+| ma1c (`trials/trial_margin16c.json`) | 1.2 um at 0.24: VPWR 0.24-1.44 + VGND 1.68-2.88 left, VPWR 83.52-84.72 + VGND 84.96-86.16 right | 3, both ends | 6409 | 87 109 94 45 15 15 0 | 81 / 56 uV | CLEAN: every signoff count 0; hold +0.059; setup +22.2 ns |
+
+All three place the same 309 cells between x 2.88 and 83.04 (the leftmost cell at the first
+site, the rightmost ending at 83.52): no cell area given up. The netlists are byte-identical to
+ma1p's, so the gate-level bench's 0 mismatches hold. Both precheck PASSED and both pass
+`check_micro_tile` (the Metal3 pins are the template's; the Metal2 stripes are not compared).
+The pair feeds every rail from both ends again, as the template tile does, and halves the
+(already negligible) IR drop; its real gain is two via clusters per rail instead of one. Not
+promoted: Ken's call between ma1p, ma1b and ma1c.
