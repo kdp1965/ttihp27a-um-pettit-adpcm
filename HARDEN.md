@@ -269,4 +269,9 @@ the Metal1 rails, which Magic does not declare. So `Tile.TemplatePowerPins` grew
 those layers become obstructions, as the strap ends already do; the GDS is untouched, and
 without the option the step reproduces ma1c's LEF byte for byte. ma1e is ma1d re-hardened
 with it: GDS XOR 0 polygons on all 17 layers against ma1d, netlist identical, precheck PASSED,
-`check_micro_tile` OK. Not promoted: Ken's call between ma1c and ma1e.
+`check_micro_tile` OK.
+
+PROMOTED (Ken, 2026-12-26: "Promote both and push"): `make promote RUN=runs/ma1e`; local_build/ is ma1e,
+the netlist byte-identical to ma1c's and ma1p's (the gate-level 0 mismatches hold), the GDS with the
+0.8 um stripe pair at 0.72 um in each margin, the LEF with the power pins on Metal3 only; precheck
+passed, `check_micro_tile` OK on local_build itself; pushed.
