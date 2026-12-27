@@ -238,3 +238,35 @@ PROMOTED (Ken, 2026-12-26: "Promote the 1.2 um pair local hardens as the submiss
 push"): `make promote RUN=runs/ma1c`; local_build/ is ma1c, the netlist byte-identical to ma1p's
 (the gate-level bench's 0 mismatches hold), the GDS and LEF with the 1.2 um stripe pair in each
 margin; precheck passed, `check_micro_tile` OK on local_build itself; pushed.
+
+## The pair at the template's spacing: 0.8 um stripes, 0.72 um apart (2026-12-26)
+
+Ken, looking at the Metal2 pins: VPWR and VGND are closer than power nets are usually kept.
+They were at the rule. The tech LEF's Metal2 spacing table says 0.21 um, 0.24 for metal wider
+than 0.39, 0.60 above 10 um wide: the 1.2 um pair at 0.24 sat exactly on the minimum, where the
+template keeps its pair at 0.72 (and its Metal3 straps 13.92 apart). A VPWR-VGND bridge is the
+one defect that does not stay in this tile, and the bridging risk falls with about the square
+of the gap, so the template's three-times-minimum is cheap insurance. It fits the margin with
+0.8 um stripes (`trials/trial_margin16d.json`): VPWR 0.24-1.04 + VGND 1.76-2.56 on the left,
+VPWR 83.84-84.64 + VGND 85.36-86.16 on the right (pdngen centre 0.64, pitch 83.60), 0.24 from
+the die edge and 0.32 from the rows; two Via1 cuts a crossing (`via1_2_800_440_1_2`), a 2x2
+Via2 array to each strap. Stripe width costs nothing here: the tile draws 143 uW and the drop
+lives in the Metal1 rails.
+
+| run | stripes | spacing | wire | router | IR drop worst / avg | result |
+|---|---|---|---|---|---|---|
+| ma1c (promoted) | 1.2 um pair | 0.24 | 6409 | 87 109 94 45 15 15 0 | 81 / 56 uV | clean |
+| ma1d / ma1e | 0.8 um pair | 0.72 | 6431 | 87 109 94 38 0 | 113 / 79 uV | CLEAN: every signoff count 0; hold +0.059; setup +22.2 ns; same 309 cells between x 2.88 and 83.52; netlist byte-identical to ma1c's and ma1p's (the gate-level 0 mismatches hold) |
+
+The precheck caught something on ma1d: its pin check wants every power-pin rectangle of a
+micro tile at least 1.0 um wide on Metal2 or Metal3 (`pin_check.py`,
+`micro_power_pins_min_width`), and Magic declares the Metal2 margin stripes as ports of VPWR
+and VGND, so four 0.8 um rectangles failed it ("Port VGND has too small width: 0.8 < 1.0 um").
+The container never connects on Metal2 (its Via3 land on the Metal3 straps from Metal4, and
+`check_micro_tile` compares Metal3 pins only); the stripes are tile-internal distribution like
+the Metal1 rails, which Magic does not declare. So `Tile.TemplatePowerPins` grew
+`TEMPLATE_POWER_OBS_LAYERS` (`lef_template_pins.py --obs Metal2`): the power pins' ports on
+those layers become obstructions, as the strap ends already do; the GDS is untouched, and
+without the option the step reproduces ma1c's LEF byte for byte. ma1e is ma1d re-hardened
+with it: GDS XOR 0 polygons on all 17 layers against ma1d, netlist identical, precheck PASSED,
+`check_micro_tile` OK. Not promoted: Ken's call between ma1c and ma1e.
