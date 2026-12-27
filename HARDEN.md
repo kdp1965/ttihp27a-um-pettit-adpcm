@@ -186,3 +186,21 @@ now, not 16 clocks); src/config.json gained `CTS_APPLY_NDR` none. The bench: 300
 `make promote RUN=runs/ma1`: local_build/ is ma1 (GDS byte-identical to the run's), the gds
 workflow publishes and prechecks it; the precheck passed locally. Pending Uri's word on the
 margin stripes; the 12-bit build (r3) is in the history (ecdd459) should it be needed.
+
+## The container's gate: the LEF's power pins (2026-12-26)
+
+tt-support-tools' `shuttle.py` runs `micro_container.check_micro_tile` on every micro tile when
+the shuttle is configured, and exits on any error: the LEF's pins on Metal3 must be exactly the
+template's, the 18 signal pins and the four power straps as rectangles from x 2.88 to 83.52
+(the Metal2 stripes are not compared; the precheck does not run this check). Magic's LEF
+writer declares the whole labeled strap the pin, so ma1, whose straps run from 0.48 to 85.92,
+fails it ("pins or power stripes are not at the micro tile template positions") although the
+precheck passed. The fix, from the MicroCPU repository (its HARDEN.md has the full account):
+`Tile.TemplatePowerPins` in harden/flow.py right after `Magic.WriteLEF` (`lef_template_pins.py`,
+`TEMPLATE_POWER_PIN_X: [2.88, 83.52]` in trial_margin16.json) trims the Metal3 power pin
+rectangles to the template's extent and adds the eight trimmed strap ends to the Metal3
+obstructions; the layout does not change. ma1p, hardened with it, is ma1 to the polygon (GDS
+XOR 0 on all 17 layers, netlist byte-identical, 4623 um2, 6428 um of wire, hold +0.059, setup
++22.1 ns, every signoff count 0), its precheck passed and `check_micro_tile` says OK.
+local_build still holds ma1, whose LEF the shuttle would refuse; replacing it with ma1p waits
+for Ken's word.
