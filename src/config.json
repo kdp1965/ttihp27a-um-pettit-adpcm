@@ -39,6 +39,8 @@
   "CTS_SINK_CLUSTERING_MAX_DIAMETER": 120,
   "CTS_ROOT_BUFFER": "sg13cmos5l_buf_4",
   "CTS_CLK_BUFFERS": ["sg13cmos5l_buf_2", "sg13cmos5l_buf_4"],
+  "//CTS_APPLY_NDR": "no non-default rule on the clock trunk: its 2x spacing on Metal2, the tile's only vertical layer, froze the router on the MicroCPU (its HARDEN.md); the clock tree is a dozen buffers here",
+  "CTS_APPLY_NDR": "none",
 
   "//": "No buffer on each input port: the Tiny Tapeout mux drives ui_in.",
   "DESIGN_REPAIR_BUFFER_INPUT_PORTS": 0,

@@ -7,8 +7,8 @@ code and a strobe every PERIOD clocks.  Checked:
   - every clock of uo_out against the cycle-exact model (model.py);
   - the model's predictor after every sample against the codec's reference
     decoder (uadpcm.decode), so chip == model == what the encoder assumed;
-  - the PWM: its high time over 768 clocks (32 periods) of the last sample,
-    held, against the top 10 of the predictor's 12 bits.
+  - the PWM: its high time over 1024 clocks of the last sample, held, against
+    the predictor's top 10 bits.
 
 SAMPLES (default 3000) and PERIOD (default 128 clocks; 1024 is 31250 Hz) from
 the environment."""
@@ -27,13 +27,13 @@ from model import Model  # noqa: E402
 
 
 def test_signal(n):
-    """Samples on the codec's scale: a rising sweep, loud then quiet, then silence, then a full-scale burst."""
+    """Unsigned 16-bit samples: a rising sweep, loud then quiet, then silence, then a full-scale burst."""
     out, ph = [], 0.0
     for j in range(n):
         x = j / n
         ph += 2 * math.pi * (0.002 + 0.12 * x)
         amp = 30000 * (1 - x / 0.6) ** 2 if x < 0.6 else 0 if x < 0.75 else 32700
-        out.append(uadpcm.to_codec(8232 if j >= n - 40 else int(amp * math.sin(ph))))
+        out.append(41000 if j >= n - 40 else int(32768 + amp * math.sin(ph)))
     return out
 
 
@@ -52,7 +52,7 @@ async def test_stream(dut):
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 20)
     # in reset: mid-scale duty on uo[4:0], no code pending
-    assert str(dut.uo_out.value)[2:] == "001100", f"uo_out in reset: {dut.uo_out.value}"
+    assert str(dut.uo_out.value)[2:] == "010000", f"uo_out in reset: {dut.uo_out.value}"
     if os.environ.get("GATES") != "yes":
         # ... and the PWM pin toggles every clock, uo[6] its complement (the
         # flop powers up either way; in the RTL simulation it is given a value)
@@ -89,20 +89,20 @@ async def test_stream(dut):
                 if errors <= 10:
                     dut._log.error(f"clock {n} (sample {j}): uo_out {got} expected {expect:08b}")
                 continue
-            if n >= total - 768:
+            if n >= total - 1024:
                 high += int(got) >> 7
-        # the end of a sample period: its code is decoded (12 clocks of waiting at most, then 60)
+        # the end of a sample period: its code is decoded (16 clocks of waiting at most, then 80)
         if ph == period - 1 and j < samples:
             # rotate the model's registers into place to read the predictor
             rot = model.ramp & 15
-            p = ((model.pred >> (12 - rot)) | (model.pred << rot)) & 0xFFF if rot else model.pred
+            p = ((model.pred >> (16 - rot)) | (model.pred << rot)) & 0xFFFF if rot else model.pred
             if p != ref[j]:
                 errors += 1
                 if errors <= 10:
                     dut._log.error(f"sample {j}: predictor {p}, the reference decoder says {ref[j]}")
 
     dut._log.info(f"{samples} samples, {checked} clocks checked, {errors} mismatches; "
-                  f"last sample {ref[-1]}: PWM high {high} of 768 clocks, top 10 bits {ref[-1] >> 2}")
+                  f"last sample {ref[-1]}: PWM high {high} of 1024 clocks, top 10 bits {ref[-1] >> 6}")
     assert errors == 0
     assert checked > total * 0.99
-    assert abs(high - (ref[-1] >> 2)) <= 1
+    assert abs(high - (ref[-1] >> 6)) <= 1

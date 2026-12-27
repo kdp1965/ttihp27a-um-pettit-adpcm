@@ -1,9 +1,12 @@
 # Harden log
 
 Local LibreLane 3.1 runs (`harden/`, IHP-Open-PDK ihp-sg13cmos5l, the version LibreLane pins) of
-tt_um_pettit_adpcm on the ttihp27a micro tile. The design is the sky130 / gf180mcu Micro ADPCM
-with a 12-bit codec (the sections below say why); the recipe is `src/config.json` and
-`src/tt_um_pettit_adpcm.sdc`.
+tt_um_pettit_adpcm on the ttihp27a micro tile. The design is the sky130 / gf180mcu Micro ADPCM,
+its 16-bit codec, with every flop but the PWM's on the asynchronous reset; the recipe is
+`src/config.json`, `src/tt_um_pettit_adpcm.sdc` and, for the published build, the margin-stripe
+tile of `harden/trials/trial_margin16.json` through `harden/flow.py` (the last section). From
+2026-12-25 to 2026-12-26 the design was a 12-bit codec, the only one that fit the tile as the
+shuttle lays it out; the sections in between say why, and how the margin stripes undid that.
 
 ## The tile (2026-12-25)
 
@@ -172,5 +175,14 @@ density 94, `CTS_APPLY_NDR` none.
 
 The 16-bit decoder, which did not fit this tile as published, fits it with the stripes moved,
 with room (the 12-bit r3 sat at 97.5% of the old usable area and was a coin flip; this is
-94.8% of the new). Not gate-level simulated: the bench in test/ is the 12-bit codec's now; the
-16-bit bench is in the history (5a1358e) should the idea be allowed.
+94.8% of the new).
+
+PROMOTED (Ken, 2026-12-26): the 16-bit codec is the repository's design again. src/ holds the
+RTL ma1 was hardened from (the async-reset variant of the original port, with its header), the
+tools, the model, the bench, the datasheet, the READMEs and info.yaml are the 16-bit ones of
+5a1358e (the model's strobe synchronizer starts at 111 as the RTL's does; the reset is a pulse
+now, not 16 clocks); src/config.json gained `CTS_APPLY_NDR` none. The bench: 3000 samples,
+388,096 clocks, 0 mismatches at RTL and on ma1's final/nl netlist (TESTS=1 PASS=1 both).
+`make promote RUN=runs/ma1`: local_build/ is ma1 (GDS byte-identical to the run's), the gds
+workflow publishes and prechecks it; the precheck passed locally. Pending Uri's word on the
+margin stripes; the 12-bit build (r3) is in the history (ecdd459) should it be needed.

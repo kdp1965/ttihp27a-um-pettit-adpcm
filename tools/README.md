@@ -3,7 +3,7 @@
 | file | what it does | needs |
 |------|--------------|-------|
 | `audio2ua.py` | the converter: mp3 / m4a / wma / flac / ogg / wav / MIDI to `.ua`, with trimming, level, limiter, fades and resampling | numpy, scipy; `afconvert` (macOS) or `ffmpeg` for compressed input |
-| `uadpcm.py` | the codec itself (the 12-bit uADPCM of this chip): encoder, reference decoder, `.ua` reader and writer, signal-to-noise measurement | nothing |
+| `uadpcm.py` | the codec itself: encoder, reference decoder, `.ua` reader and writer, signal-to-noise measurement | nothing |
 | `mid2wav.py` | renders a MIDI file to a WAV with a small software synthesizer (`audio2ua.py` calls it for `.mid` input) | numpy, mido |
 
 ```sh
@@ -36,11 +36,9 @@ python3 uadpcm.py snr song.wav --seconds 20                     # uADPCM against
    percentage.
 7. **Fade** (`--fade`, default 0.05 s) in and out, and `--tail` (0.05 s) of silence at the
    end, so that a stream starts and ends at mid-scale with a small step.
-8. **Resample** to `--rate` (default 31250 Hz: 32 MHz / 1024, about 43 PWM periods of 24
-   clocks) with a polyphase anti-aliasing filter.
-9. **Encode** on the codec's 12-bit scale (`to_codec`: 0x600 + 3/64 of the 16-bit sample,
-   0..0xBFF), then decode with the reference decoder and print the signal-to-noise ratio
-   against the 16-bit input.
+8. **Resample** to `--rate` (default 31250 Hz: 32 MHz / 1024, one sample every 32 PWM
+   periods) with a polyphase anti-aliasing filter.
+9. **Encode**, then decode with the reference decoder and print the signal-to-noise ratio.
 
 ## The .ua file
 
@@ -51,9 +49,7 @@ python3 uadpcm.py snr song.wav --seconds 20                     # uADPCM against
 | 8 | 4 | sample rate in Hz, little-endian |
 | 12 | (samples + 1) / 2 | the codes, two to a byte: the first in bits 3:0, the second in bits 7:4 |
 
-A code is `{sign, m2, m1, m0}`; the decoder starts from predictor 0x600 and step 16. The
+A code is `{sign, m2, m1, m0}`; the decoder starts from predictor 0x8000 and step 16. The
 arithmetic is in the docstring of `uadpcm.py` and in [the datasheet](../docs/info.md). The
 host shifts each byte out to `ui[3:0]` low nibble first, so the body of the file is the
-stream. The file format is the one of the sky130 and gf180 Micro ADPCM chips, but the codes
-are not: those chips decode a 16-bit codec from predictor 0x8000, and a stream made for one
-plays as noise on the other.
+stream.
